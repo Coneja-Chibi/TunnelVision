@@ -1040,7 +1040,10 @@ async function onGenerationStarted(type, opts, dryRun) {
     // containing the tool results the model needs. We must NOT touch it.
     const context = getContext();
     const lastMsg = context.chat?.[context.chat.length - 1];
-    const isRecursiveToolPass = lastMsg?.extra?.tool_invocations != null;
+    // ST 1.20+ keeps a swipe's tool calls on the swiped message (extra.swipe_tool_calls)
+    // instead of pushing a tool_invocations system message.
+    const swipeToolPasses = type === 'swipe' && Array.isArray(lastMsg?.extra?.swipe_tool_calls) ? lastMsg.extra.swipe_tool_calls.length : 0;
+    const isRecursiveToolPass = lastMsg?.extra?.tool_invocations != null || swipeToolPasses > 0;
     console.debug(`[TunnelVision] GENERATION_STARTED: isRecursiveToolPass=${isRecursiveToolPass} chatLength=${context.chat?.length} lastMsgType=${lastMsg?.is_system ? 'system' : lastMsg?.is_user ? 'user' : 'assistant'} hasToolInvocations=${!!lastMsg?.extra?.tool_invocations}`);
 
     // Track recursion depth so we can strip tools on the final pass
