@@ -64,12 +64,8 @@ function buildSidecarTreeOverview() {
         overview += '\n';
     }
 
-    // Cap to avoid blowing sidecar context
-    const maxLen = 5000;
-    if (overview.length > maxLen) {
-        overview = overview.substring(0, maxLen - 80) + '\n  ... (tree truncated)\n';
-    }
-
+    // No length cap: cutting the text dropped whole lorebooks (whichever came last) without
+    // telling anyone. The sidecar model's own context is the real limit.
     return overview;
 }
 
