@@ -1,4 +1,6 @@
-const FALLBACK_COLOR_PATTERN = /^(?:#[\da-f]{3,8}|rgba?\([\d\s.,%+-]+\)|hsla?\([\d\s.,%+-]+\)|[a-z]+)$/i;
+// Plain color literals only. CSS.supports accepts anything containing var(), so a theme value
+// like "var(--a), url(...)" would pass it and then load inside a background shorthand.
+const COLOR_LITERAL_PATTERN = /^(?:#[\da-f]{3,8}|rgba?\([\d\s.,%+\/-]+\)|hsla?\([\d\s.,%+\/-]+\)|[a-z]+)$/i;
 const PRESET_VALUE_PREFIX = 'preset:';
 
 export function getThemePresetValue(name) {
@@ -19,7 +21,7 @@ export function isSafeThemeColor(value, supportsColor = globalThis.CSS?.supports
     if (typeof value !== 'string') return false;
     const color = value.trim();
     if (!color || color.length > 128) return false;
-    return supportsColor ? supportsColor('color', color) : FALLBACK_COLOR_PATTERN.test(color);
+    return COLOR_LITERAL_PATTERN.test(color) && (!supportsColor || supportsColor('color', color));
 }
 
 export function createThemePreset(theme, supportsColor) {

@@ -3,6 +3,7 @@ import { JSDOM } from 'jsdom';
 
 import {
     createThemePreset,
+    isSafeThemeColor,
     loadInstalledThemePresets,
     populateThemePresetOptions,
 } from '../theme-presets.js';
@@ -93,5 +94,21 @@ describe('populateThemePresetOptions', () => {
             'preset:Azure',
         ]);
         expect(select.querySelector('img')).toBeNull();
+    });
+});
+
+describe('isSafeThemeColor', () => {
+    const permissive = () => true; // a browser's CSS.supports accepts anything containing var()
+
+    it('rejects values that could smuggle extra CSS through a color variable', () => {
+        for (const value of ['var(--a), url(https://example.com/x.png)', 'url(x)', 'env(safe-area-inset-top)', 'red; background: url(x)', 'rgb(1 2 3) /* x */']) {
+            expect(isSafeThemeColor(value, permissive)).toBe(false);
+        }
+    });
+
+    it('still accepts the plain colors SillyTavern themes use', () => {
+        for (const value of ['rgba(220, 220, 210, 1)', '#e84393', 'hsl(330 80% 60%)', 'white']) {
+            expect(isSafeThemeColor(value, permissive)).toBe(true);
+        }
     });
 });
