@@ -511,14 +511,16 @@ async function buildEntryManifest(nodeId) {
  * Resolve specific entries by UID across all active lorebooks.
  * Used in selective retrieval mode when the model picks entries from the manifest.
  * @param {number[]} uids
+ * @param {Set<string>|null} [onlyBooks] - limit to these books; null searches all
  * @returns {Promise<string>}
  */
-async function resolveEntriesByUid(uids) {
+async function resolveEntriesByUid(uids, onlyBooks = null) {
     const results = [];
     const seen = new Set();
     const seenPassages = new Set();
 
     for (const bookName of getReadableBooks()) {
+        if (onlyBooks && !onlyBooks.has(bookName)) continue;
         const bookData = await loadWorldInfo(bookName);
         if (!bookData?.entries) continue;
         const uidMap = buildUidMap(bookData.entries);
@@ -772,7 +774,7 @@ CROSS-BOOK SEARCH: Use action "search" with a "query" to find entries by keyword
 
             // Selective retrieval: resolve specific entries by UID
             if (selective && Array.isArray(args.entry_uids) && args.entry_uids.length > 0) {
-                return handleSelectiveEntryRetrieval(args.entry_uids);
+                return handleSelectiveEntryRetrieval(args.entry_uids, args.node_ids || (args.node_id ? [args.node_id] : []));
             }
 
             // Cross-book keyword search
@@ -804,11 +806,15 @@ CROSS-BOOK SEARCH: Use action "search" with a "query" to find entries by keyword
 
 /**
  * Handle selective entry retrieval: model provides specific UIDs to get full content.
+ * UIDs are only unique within one lorebook, so when the model names the nodes it picked
+ * from, only those nodes' books are searched.
  * @param {number[]} entryUids
+ * @param {string[]} [nodeIds]
  * @returns {Promise<string>}
  */
-async function handleSelectiveEntryRetrieval(entryUids) {
-    const content = await resolveEntriesByUid(entryUids);
+async function handleSelectiveEntryRetrieval(entryUids, nodeIds = []) {
+    const scope = new Set(nodeIds.map(id => findNodeAcrossBooks(id)?.bookName).filter(Boolean));
+    const content = await resolveEntriesByUid(entryUids, scope.size > 0 ? scope : null);
     if (!content) {
         return `No entries found for UIDs: ${entryUids.join(', ')}. Double-check the UIDs from the manifest — they must be numeric entry UIDs, not node IDs.`;
     }
