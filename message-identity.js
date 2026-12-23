@@ -59,17 +59,39 @@ export function getChatIdentity(context) {
     return typeof value === 'string' && value.startsWith(CHAT_ID_PREFIX) ? value : null;
 }
 
-/** Ensure tracker keys can never collide across chats sharing a lorebook. */
+/** The chat file an identity belongs to (SillyTavern's per-file integrity id). */
+export const CHAT_OWNER_METADATA_KEY = 'tunnelvision_chat_identity_owner';
+
+/**
+ * Ensure tracker keys can never collide across chats sharing a lorebook.
+ *
+ * SillyTavern copies chat metadata into branches and checkpoints, identity included,
+ * but gives each file a fresh integrity id. An identity is bound to the file it was
+ * made in; a copy gets its own, otherwise the branch's cleanup treats the parent's
+ * later memories as belonging to messages it deleted, and removes them.
+ * @returns {{id: string|null, created: boolean, forkedFrom?: string|null}}
+ */
 export function ensureChatIdentity(context) {
-    if (!context?.chatMetadata || typeof context.chatMetadata !== 'object') {
+    const metadata = context?.chatMetadata;
+    if (!metadata || typeof metadata !== 'object') {
         return { id: null, created: false };
     }
+    const fileId = typeof metadata.integrity === 'string' && metadata.integrity ? metadata.integrity : null;
     const existing = getChatIdentity(context);
-    if (existing) return { id: existing, created: false };
+    if (existing) {
+        const owner = metadata[CHAT_OWNER_METADATA_KEY];
+        // Unbound identities predate this check: a branch (main_chat set) copied it.
+        const copied = owner ? (fileId !== null && owner !== fileId) : !!metadata.main_chat;
+        if (!copied) {
+            if (!owner && fileId) metadata[CHAT_OWNER_METADATA_KEY] = fileId;
+            return { id: existing, created: false };
+        }
+    }
 
     const id = createScopedId(CHAT_ID_PREFIX);
-    context.chatMetadata[CHAT_ID_METADATA_KEY] = id;
-    return { id, created: true };
+    metadata[CHAT_ID_METADATA_KEY] = id;
+    if (fileId) metadata[CHAT_OWNER_METADATA_KEY] = fileId;
+    return { id, created: true, forkedFrom: existing || null };
 }
 
 /**

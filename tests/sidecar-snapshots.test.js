@@ -247,6 +247,48 @@ describe('sidecar tracker cleanup', () => {
         expect(saveWorldInfo).toHaveBeenCalledTimes(1);
     });
 
+    it('opening a branch keeps the main chat memories for messages after the branch point', async () => {
+        const mainId = 'tvchat_main';
+        const early = { [MESSAGE_ID_FIELD]: 'tvmsg_early', mes: 'before the branch point' };
+        const bookData = {
+            entries: {
+                later: {
+                    uid: 7,
+                    comment: 'Main chat memory from after the branch point',
+                    key: [makeTrackerKey(mainId, 'tvmsg_later', getMessageFingerprint('after the branch point'))],
+                },
+            },
+        };
+        loadWorldInfo.mockResolvedValue(bookData);
+        // SillyTavern copies the parent's metadata into the branch, with a fresh integrity.
+        getContext.mockReturnValue(makeContext({
+            [CHAT_ID_METADATA_KEY]: mainId,
+            tunnelvision_chat_identity_owner: 'main-file',
+            integrity: 'branch-file',
+            main_chat: 'Main',
+        }, [early]));
+
+        await cleanInvalidSidecarMemories();
+
+        expect(deleteWorldInfoEntry).not.toHaveBeenCalled();
+    });
+
+    it('a branch starts without the snapshots copied from its parent', async () => {
+        const ctx = makeContext({
+            [CHAT_ID_METADATA_KEY]: 'tvchat_main',
+            tunnelvision_chat_identity_owner: 'main-file',
+            integrity: 'branch-file',
+            main_chat: 'Main',
+            [SNAP_KEY]: { '5:42_Hello': { createdUids: [], modifiedEntries: {}, treeState: { Book: { id: 'root' } } } },
+        });
+        getContext.mockReturnValue(ctx);
+
+        await hydrateSnapshots();
+
+        expect(ctx.chatMetadata[SNAP_KEY]).toBeUndefined();
+        expect(await revertMessageSnapshots('5', '42_Hello')).toBe(false);
+    });
+
     it('migrates a shifted legacy tracker to a stable message identity', async () => {
         const chatId = 'tvchat_migration';
         const source = { mes: 'source after an earlier deletion' };

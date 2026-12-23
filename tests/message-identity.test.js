@@ -113,3 +113,37 @@ describe('stable sidecar message identities', () => {
         expect(context.chatMetadata[CHAT_ID_METADATA_KEY]).toBe(first.id);
     });
 });
+
+describe('chat identity on branches and copies', () => {
+    it('binds a new identity to the chat it was made in', () => {
+        const context = { chatMetadata: { integrity: 'main-file' } };
+        const { id } = ensureChatIdentity(context);
+        expect(context.chatMetadata.tunnelvision_chat_identity_owner).toBe('main-file');
+        expect(ensureChatIdentity(context)).toMatchObject({ id, created: false });
+    });
+
+    it('gives a branch its own identity instead of the copied one', () => {
+        const main = { chatMetadata: { integrity: 'main-file' } };
+        const mainId = ensureChatIdentity(main).id;
+        // SillyTavern copies chat metadata into a branch and mints a fresh integrity.
+        const branch = { chatMetadata: { ...main.chatMetadata, integrity: 'branch-file', main_chat: 'Main' } };
+        const result = ensureChatIdentity(branch);
+        expect(result.created).toBe(true);
+        expect(result.id).not.toBe(mainId);
+        expect(result.forkedFrom).toBe(mainId);
+        expect(branch.chatMetadata.tunnelvision_chat_identity_owner).toBe('branch-file');
+    });
+
+    it('treats a branch made before identities were bound as a copy', () => {
+        const legacyBranch = { chatMetadata: { tunnelvision_chat_identity: 'tvchat_old', integrity: 'branch-file', main_chat: 'Main' } };
+        const result = ensureChatIdentity(legacyBranch);
+        expect(result.id).not.toBe('tvchat_old');
+        expect(result.forkedFrom).toBe('tvchat_old');
+    });
+
+    it('keeps an existing main chat identity and adopts its file', () => {
+        const legacyMain = { chatMetadata: { tunnelvision_chat_identity: 'tvchat_old', integrity: 'main-file' } };
+        expect(ensureChatIdentity(legacyMain)).toMatchObject({ id: 'tvchat_old', created: false });
+        expect(legacyMain.chatMetadata.tunnelvision_chat_identity_owner).toBe('main-file');
+    });
+});

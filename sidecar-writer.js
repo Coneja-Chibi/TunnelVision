@@ -91,6 +91,13 @@ export async function hydrateSnapshots() {
         turnSnapshots.clear();
         const context = getContext();
         const chat = context.chat || [];
+        // A branch or checkpoint arrives with its parent's snapshots. Reverting one here
+        // would roll the shared lorebook back to the parent's state, so a copy starts clean.
+        const chatIdentity = ensureChatIdentity(context);
+        if (chatIdentity.forkedFrom && context.chatMetadata) {
+            delete context.chatMetadata[SNAPSHOTS_METADATA_KEY];
+        }
+        if (chatIdentity.created) context.saveMetadataDebounced?.();
         const data = context.chatMetadata?.[SNAPSHOTS_METADATA_KEY];
         let snapshotsChanged = false;
         let messagesChanged = false;
