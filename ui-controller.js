@@ -39,7 +39,7 @@ import {
     setBookInjectionMode,
     SETTING_DEFAULTS,
 } from './tree-store.js';
-import { buildTreeFromMetadata, buildTreeWithLLM, generateSummariesForTree, ingestChatMessages, getIngestText } from './tree-builder.js';
+import { buildTreeFromMetadata, buildTreeWithLLM, generateSummariesForTree, ingestChatMessages, getIngestText, getIngestProgress } from './tree-builder.js';
 import { testSidecarConnectivity, testEmbeddingConnectivity } from './llm-sidecar.js';
 import { isEmbeddingAvailable } from './embedding-cache.js';
 import { registerTools, unregisterTools, getDefaultToolDescriptions, stripDynamicContent, applyRecurseLimit } from './tool-registry.js';
@@ -823,6 +823,8 @@ function updateIngestCounts() {
         text = `${ingestable} of ${total} messages (${from}-${to}) will be ingested`;
         if (skipped.length) text += ` — skipping ${skipped.join(', ')}`;
     }
+    const saved = getIngestProgress(currentLorebook);
+    if (saved) text = `${text.replace(/\.?$/, '.')} Last ingest into this lorebook reached message ${saved.lastIndex}.`;
 
     $('#tv_ingest_info_text').html(text);
     $('#tv_ingest_chat_info').toggleClass('tv-warn-text', nothing);

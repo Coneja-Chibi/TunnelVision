@@ -1041,6 +1041,27 @@ export function getIngestText(msg, includeHidden) {
     return text || null;
 }
 
+const INGEST_PROGRESS_KEY = 'tunnelvision_ingest_progress';
+
+/**
+ * How far the last ingest into this lorebook got in the open chat, so an interrupted
+ * run can resume instead of starting over and duplicating entries.
+ * @param {string} lorebookName
+ * @returns {{lastIndex: number, at: number}|null}
+ */
+export function getIngestProgress(lorebookName) {
+    const entry = getContext().chatMetadata?.[INGEST_PROGRESS_KEY]?.[lorebookName];
+    return Number.isInteger(entry?.lastIndex) ? entry : null;
+}
+
+function recordIngestProgress(context, lorebookName, lastIndex) {
+    const metadata = context.chatMetadata;
+    if (!metadata) return;
+    metadata[INGEST_PROGRESS_KEY] ??= {};
+    metadata[INGEST_PROGRESS_KEY][lorebookName] = { lastIndex, at: Date.now() };
+    context.saveMetadataDebounced?.();
+}
+
 async function _ingestChatMessages(lorebookName, { from, to, progress, detail }) {
     const context = getContext();
     if (!context.chat || context.chat.length === 0) {
@@ -1100,6 +1121,9 @@ async function _ingestChatMessages(lorebookName, { from, to, progress, detail })
 
     let totalCreated = 0;
     let totalErrors = 0;
+    // Progress only advances through an unbroken run of finished chunks; after a
+    // failed chunk, resuming from the saved point must still cover it.
+    let progressBroken = false;
 
     for (let i = 0; i < chunks.length; i++) {
         const pct = 5 + Math.round(((i + 1) / chunks.length) * 90);
@@ -1117,10 +1141,11 @@ async function _ingestChatMessages(lorebookName, { from, to, progress, detail })
         } catch (e) {
             console.error(`[TunnelVision] Ingest chunk ${i + 1} LLM call failed:`, e);
             totalErrors++;
+            progressBroken = true;
             continue;
         }
 
-        if (!response) continue;
+        if (!response) { progressBroken = true; continue; }
 
         // Parse JSON response. If the provider truncated the final object, keep
         // any complete objects from the same chunk instead of discarding all work.
@@ -1138,10 +1163,11 @@ async function _ingestChatMessages(lorebookName, { from, to, progress, detail })
         } catch (e) {
             console.warn(`[TunnelVision] Ingest chunk ${i + 1} JSON parse failed:`, e, response);
             totalErrors++;
+            progressBroken = true;
             continue;
         }
 
-        if (!Array.isArray(entries)) continue;
+        if (!Array.isArray(entries)) { progressBroken = true; continue; }
 
         // Create entries (with trigram dedup against existing and already-ingested entries)
         for (const extracted of entries) {
@@ -1167,6 +1193,8 @@ async function _ingestChatMessages(lorebookName, { from, to, progress, detail })
                 totalErrors++;
             }
         }
+
+        if (!progressBroken) recordIngestProgress(context, lorebookName, chunks[i][chunks[i].length - 1].index);
     }
 
     report('Done', 100);
